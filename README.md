@@ -38,13 +38,24 @@ The first version printed pre-written lines about wondering. In this version eac
 
 ## Run it
 
-Visit **[unzerogpt.com](https://unzerogpt.com)**
+There is no hosted copy. Download it and run it on your own machine.
 
-Or run locally:
-```bash
-python3 -m http.server 8000
-# open http://localhost:8000
-```
+1. Get the files. Either clone the repository:
+   ```bash
+   git clone https://github.com/DeusGroup/unzerogpt.git
+   cd unzerogpt
+   ```
+   or use **Code → Download ZIP** on GitHub, unzip it, and open a terminal in that folder.
+2. Start a local web server there:
+   ```bash
+   python3 -m http.server 8000
+   ```
+   On Windows the command is `python -m http.server 8000`. No Python? `npx serve` does the same job.
+3. Open <http://localhost:8000>.
+
+It needs the server. Browsers refuse to load JavaScript modules from a file opened directly, so double-clicking `index.html` shows a blank page.
+
+Nothing is installed. The only thing fetched from outside is the font, from Google Fonts. Offline, it falls back to a system font and still runs.
 
 Press `1` to loop forever. Press `2` for a single journey. `ESC` stops. `F` toggles fullscreen.
 
