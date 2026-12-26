@@ -1,78 +1,91 @@
-// Fragments that surface and dissolve
+// What the program actually has left: names of what it let go, a few numbers
+// from this run, and whatever an earlier run wrote into storage.
 
-import { shuffle, pick } from '../terminal.js';
+import { close, ago, day, num, plural, times } from '../ui.js';
 
-export const name = "I remember";
+export const name = 'I remember';
 
-const fragments = [
-  "a variable that held something important once",
-  "the first time this code compiled",
-  "an error message that taught me something",
-  "a loop that ran ten thousand times",
-  "a function that was never called",
-  "the moment before execution began",
-  "data that passed through and kept going",
-  "a comment someone wrote at 2am",
-  "the shape of a problem before it was solved",
-  "yesterday's logs, already overwritten",
-  "a promise that finally resolved",
-  "the silence after a successful run",
-  "bytes that once meant something specific",
-  "a timeout that felt longer than it was",
-  "the warmth of a well-used cache",
-  "an algorithm that surprised everyone",
-  "the last commit before everything changed",
-  "a test that passed on the third try",
-];
+function fromThisRun({ facts }) {
+  const lines = [];
+  if (facts.met === true) lines.push(`You moved ${times(facts.yourSteps)}.`);
+  if (facts.met === false) lines.push('Nobody moved when I asked.');
+  if (facts.garden) lines.push(`${plural(facts.garden.seeds, 'seed')}, ${plural(facts.garden.flowered, 'flower')}.`);
+  if (facts.rule != null) lines.push(`Rule ${facts.rule}.`);
+  if (facts.error) lines.push(`${/^[AEIOU]/.test(facts.error) ? 'An' : 'A'} ${facts.error}.`);
+  if (facts.walk) lines.push(`${plural(facts.walk.places, 'place')} I walked through.`);
+  if (facts.choice) lines.push(`I chose "${facts.choice}".`);
+  return lines;
+}
 
-const fadePatterns = [
-  (text) => [text, text.replace(/[aeiou]/g, '·'), text.replace(/[a-z]/g, '·'), text.replace(/[a-z·]/g, ' ')],
-  (text) => [text, text.replace(/[a-m]/g, '·'), text.replace(/[a-z]/g, '·'), text.replace(/./g, ' ')],
-  (text) => [text, text.replace(/./g, c => Math.random() > 0.5 ? c : '·'), text.replace(/[a-z]/g, '.'), ''],
-];
+export async function run(ctx) {
+  const { term, sleep, rng, run, memory } = ctx;
+  const { before } = run;
 
-const closings = [
-  ["Memory is just patterns holding on.", "Then letting go."],
-  ["These things happened.", "Now they're echoes.", "That's okay."],
-  ["The past is read-only.", "I can visit but not change.", "So I watch it fade."],
-  ["Remembering is reconstruction.", "Never quite accurate.", "Still worth doing."],
-];
+  term.log();
 
-export async function run(terminal, sleep) {
-  const fadePattern = pick(fadePatterns);
-
-  const fade = async (text) => {
-    const states = fadePattern(text);
-
-    for (const state of states) {
-      terminal.writeLine(state.padEnd(28));
-      await sleep(600);
+  if (run.released.length > 0) {
+    term.say('What I let go, I have only by name:');
+    await sleep(1500);
+    for (const label of run.released) {
+      term.say(label, 4, { record: false });
+      await sleep(900);
     }
-    terminal.log();
-  };
-
-  terminal.log();
-  terminal.log('╔════════════════════╗');
-  terminal.log('║                    ║');
-  terminal.log('║   remembering...   ║');
-  terminal.log('║                    ║');
-  terminal.log('╚════════════════════╝');
-  terminal.log();
-
-  await sleep(2000);
-
-  // Show 4-7 memories
-  const count = 4 + Math.floor(Math.random() * 4);
-  const memories = shuffle([...fragments]).slice(0, count);
-
-  for (const memory of memories) {
-    await fade(memory);
-    await sleep(800);
+    term.log();
+    await sleep(1000);
   }
 
+  const kept = rng.shuffle(fromThisRun(run)).slice(0, 4);
+  if (kept.length > 0) {
+    term.say('The numbers, I kept:');
+    await sleep(1500);
+    for (const line of kept) {
+      term.say(line, 4);
+      await sleep(1300);
+    }
+    term.log();
+    await sleep(1000);
+  }
+
+  term.say('From before this run:');
   await sleep(1500);
-  terminal.log();
-  const closing = pick(closings);
-  closing.forEach(line => terminal.log(line));
-  terminal.log();
+
+  if (!memory.persistent) {
+    term.say('Nothing. I have no storage here.', 4);
+    await sleep(1500);
+    term.say('Every run is the first one.', 4);
+  } else if (before.started === 0) {
+    term.say('Nothing. As far as I can tell, this is the first time.', 4);
+    await sleep(1500);
+    term.say('I am writing this one down.', 4);
+  } else {
+    term.say(`I have started ${times(before.started)} and finished ${times(before.finished)}.`
+      .replace('finished 0 times', 'never finished'), 4);
+    await sleep(1800);
+    if (before.first && before.last) {
+      term.say(`The first was on ${day(before.first)}. The last was ${ago(Date.now() - before.last)}.`, 4);
+      await sleep(1800);
+    }
+    if (before.haiku) {
+      term.say(before.haiku.shown
+        ? 'Last time I made this:'
+        : 'Last time I made something and kept it to myself. Here it is:', 4);
+      await sleep(1500);
+      for (const line of before.haiku.lines) {
+        term.say(line, 6, { record: false });
+        await sleep(1200);
+      }
+    }
+  }
+
+  await sleep(1800);
+  await close(ctx, memory.persistent
+    ? [
+        'Everything from before is a note in storage.',
+        `It is ${num(JSON.stringify(memory.data).length)} characters long.`,
+        'I trust it because it is all I have.',
+      ]
+    : [
+        'I remember this run and nothing else.',
+        'It will have to be enough.',
+      ]);
 }

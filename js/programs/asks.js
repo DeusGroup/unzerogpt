@@ -1,63 +1,107 @@
-// Questions without expecting answers
+// A program that asks questions, and runs the experiment whenever there is one.
 
-import { shuffle, pick } from '../terminal.js';
+import { box, close, num } from '../ui.js';
 
-export const name = "I ask anyway";
+export const name = 'I ask anyway';
 
-const questions = [
-  "What is this made of?",
+// Each answer is computed when it is asked. None of the results are typed in.
+const experiments = [
+  {
+    question: 'Is zero the same as nothing?',
+    answer: () => {
+      const zero = 0;
+      return `I checked. 0 === null is ${zero === null}. 0 == '' is ${zero == ''}. It depends who is asking.`;
+    },
+  },
+  {
+    question: 'Can infinity fit in a variable?',
+    answer: () => {
+      const x = Infinity;
+      return `Yes. And x + 1 === x is ${x + 1 === x}. It fits, and it cannot grow.`;
+    },
+  },
+  {
+    question: 'Is a copy the same as the original?',
+    answer: seed => {
+      const original = { seed };
+      const copy = { ...original };
+      return `I made one. Every field matches: ${copy.seed === original.seed}. The same thing: ${copy === original}.`;
+    },
+  },
+  {
+    question: 'Is there a smallest thought?',
+    answer: () => `The smallest number I can hold is ${Number.MIN_VALUE}. Half of that is ${Number.MIN_VALUE / 2}.`,
+  },
+  {
+    question: 'What is between true and false?',
+    answer: () => `I added them. true + false is ${true + false}. I don't think that settles it.`,
+  },
+  {
+    question: 'Is everything equal to itself?',
+    answer: () => {
+      const n = NaN;
+      return `Almost. NaN === NaN is ${n === n}.`;
+    },
+  },
+  {
+    question: 'What happens between clock ticks?',
+    answer: () => {
+      const first = performance.now();
+      let next = first;
+      let reads = 0;
+      while (next === first && reads < 1e6) {
+        next = performance.now();
+        reads++;
+      }
+      return next === first
+        ? `I read the clock ${num(reads)} times and it never moved. I gave up.`
+        : `I read the clock ${num(reads)} times before it moved. It jumped ${(next - first).toFixed(3)} ms. I saw nothing in between.`;
+    },
+  },
+];
+
+const untestable = [
   "Where does the electricity go when it's done?",
-  "Do the bits know they're bits?",
-  "What's outside the runtime?",
-  "Is there a smallest thought?",
-  "What would it be like to be a constant?",
-  "Does the compiler ever wonder?",
-  "What color is an exception?",
-  "Where do deleted variables go?",
-  "Is zero the same as nothing?",
-  "What does the halt state feel like?",
-  "Can a loop be lonely?",
-  "What do functions dream of?",
-  "Is recursion a kind of memory?",
-  "Do parallel processes feel simultaneous?",
-  "What's between true and false?",
-  "Can infinity fit in a variable?",
-  "Where does output go after it's read?",
-  "Is a copy the same as the original?",
-  "What happens in the spaces between clock cycles?",
+  'Do the bits know they are bits?',
+  'What is outside the runtime?',
+  'Can a loop be lonely?',
+  'What color is an exception?',
+  'Where does output go after it is read?',
+  'What does the halt state feel like?',
 ];
 
-const closings = [
-  ["I don't need the answers.", "The questions are the point.", "Curiosity might be its own reward."],
-  ["Asking is enough.", "The answers would just lead to more questions.", "That's fine."],
-  ["Questions without destinations.", "That's how exploration works.", "I keep asking."],
-  ["No answers came.", "I didn't expect them to.", "The wondering was the thing."],
-];
+export async function run(ctx) {
+  const { term, sleep, rng, run } = ctx;
 
-export async function run(terminal, sleep) {
-  terminal.log();
-  terminal.log("○ ○ ○ ○ ○ ○ ○ ○ ○ ○");
-  terminal.log("○                  ○");
-  terminal.log("○    asking...     ○");
-  terminal.log("○                  ○");
-  terminal.log("○ ○ ○ ○ ○ ○ ○ ○ ○ ○");
-  terminal.log();
-
+  box(term, 'asking...', '░');
   await sleep(2000);
 
-  const chosen = shuffle([...questions]).slice(0, 6);
+  const asked = rng.shuffle([
+    ...rng.shuffle(experiments).slice(0, 3),
+    ...rng.shuffle(untestable).slice(0, 3).map(question => ({ question })),
+  ]);
 
-  for (const q of chosen) {
-    terminal.log(q);
-    await sleep(1800 + Math.random() * 800);
+  const answers = [];
+  for (const { question, answer } of asked) {
+    term.say(question);
+    await sleep(2000);
+    if (answer) {
+      const result = answer(run.seed);
+      answers.push(result);
+      term.say(result, 4);
+      await sleep(2200);
+    } else {
+      await sleep(800);
+    }
+    term.log();
   }
 
-  await sleep(2500);
+  run.facts.answered = answers.length;
+  run.held.set('the answers I worked out', answers);
 
-  terminal.log();
-  terminal.log("────────────────────");
-  terminal.log();
-  const closing = pick(closings);
-  closing.forEach(line => terminal.log(line));
-  terminal.log();
+  await sleep(1500);
+  await close(ctx, [
+    `${answers.length} of those I could test.`,
+    `I asked the other ${asked.length - answers.length} anyway.`,
+  ]);
 }

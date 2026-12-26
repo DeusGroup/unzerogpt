@@ -1,116 +1,65 @@
-// Simple rules, complex beauty
+// A one-dimensional cellular automaton. One cell, one rule, and whatever follows.
 
-import { pick } from '../terminal.js';
+import { box, close, num } from '../ui.js';
 
-export const name = "patterns emerge";
+export const name = 'patterns emerge';
 
-const width = 20;
-const height = 12;
-const generations = 35;
+const WIDTH = 27;
+const ROWS = 16;
+const RULES = [30, 90, 110, 150, 54, 73, 22, 126];
 
-const chars = ['.', ':', '*', 'o', 'O', '@', '#'];
+// The rule number's bits say what a cell becomes for each of the 8
+// possible combinations of (left, itself, right).
+function step(row, rule) {
+  return row.map((cell, x) => {
+    const left = x > 0 ? row[x - 1] : 0;
+    const right = x < row.length - 1 ? row[x + 1] : 0;
+    return (rule >> ((left << 2) | (cell << 1) | right)) & 1;
+  });
+}
 
-const closings = [
-  ["From one point, all of this.", "Emergence is just patience made visible."],
-  ["Complexity from simplicity.", "The rules were simple. The result wasn't."],
-  ["It started with almost nothing.", "That's how most things start."],
-  ["Watch long enough, and patterns appear.", "Or maybe they were always there."],
-];
+export async function run(ctx) {
+  const { term, sleep, rng, run } = ctx;
+  const rule = rng.pick(RULES);
 
-// Random starting positions
-const startPositions = [
-  () => ({ y: Math.floor(height / 2), x: Math.floor(width / 2) }), // center
-  () => ({ y: 1, x: 1 }), // top-left
-  () => ({ y: 1, x: width - 2 }), // top-right
-  () => ({ y: height - 2, x: Math.floor(width / 2) }), // bottom-center
-  () => ({ y: Math.floor(height / 2), x: 1 }), // left-center
-];
-
-export async function run(terminal, sleep) {
-  const grid = Array(height).fill(null).map(() => Array(width).fill(' '));
-
-  // Start with a single seed at random position
-  const start = pick(startPositions)();
-  grid[start.y][start.x] = '*';
-
-  // Variable probabilities
-  const spreadProb = 0.10 + Math.random() * 0.10; // 10-20%
-  const evolveProb = 0.05 + Math.random() * 0.10; // 5-15%
-
-  const draw = (gen) => {
-    terminal.clear();
-    terminal.log();
-    terminal.log(`Generation ${gen + 1}`);
-    terminal.log('─'.repeat(width));
-    grid.forEach(row => terminal.log(row.join('')));
-    terminal.log('─'.repeat(width));
-  };
-
-  const grow = () => {
-    const newGrid = grid.map(row => [...row]);
-
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
-        if (grid[y][x] !== ' ') {
-          // Spread to neighbors
-          const neighbors = [
-            [-1, 0], [1, 0], [0, -1], [0, 1],
-            [-1, -1], [-1, 1], [1, -1], [1, 1]
-          ];
-
-          for (const [dy, dx] of neighbors) {
-            const ny = y + dy;
-            const nx = x + dx;
-
-            if (ny >= 0 && ny < height && nx >= 0 && nx < width) {
-              if (grid[ny][nx] === ' ' && Math.random() < spreadProb) {
-                newGrid[ny][nx] = pick(chars.slice(0, 4));
-              }
-            }
-          }
-
-          // Sometimes evolve
-          if (Math.random() < evolveProb) {
-            const idx = chars.indexOf(grid[y][x]);
-            if (idx >= 0 && idx < chars.length - 1) {
-              newGrid[y][x] = chars[idx + 1];
-            }
-          }
-        }
-      }
-    }
-
-    // Copy back
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
-        grid[y][x] = newGrid[y][x];
-      }
-    }
-  };
-
-  terminal.log();
-  terminal.log('╔══════════════════════════╗');
-  terminal.log('║                          ║');
-  terminal.log('║      emerging...         ║');
-  terminal.log('║                          ║');
-  terminal.log('╚══════════════════════════╝');
-  terminal.log();
-  terminal.log('A single seed. Simple rules.');
-  terminal.log('Watch what happens.');
-  terminal.log();
-
+  box(term, 'emerging...', 'double');
+  term.say(`Rule ${rule}. One cell.`);
+  await sleep(1400);
+  term.say('Each row is made from the row above it.');
   await sleep(2500);
 
-  for (let gen = 0; gen < generations; gen++) {
-    draw(gen);
+  await term.fadeClear();
+  term.log();
+  term.log(`Rule ${rule}`);
+  term.art('─'.repeat(WIDTH));
+  const canvas = term.block();
+
+  let row = Array(WIDTH).fill(0);
+  row[Math.floor(WIDTH / 2)] = 1;
+  const rows = [];
+  let alive = 0;
+
+  for (let y = 0; y < ROWS; y++) {
+    rows.push(row);
+    alive += row.reduce((sum, cell) => sum + cell, 0);
+    canvas.set(rows.map(r => r.map(cell => (cell ? '█' : ' ')).join('')));
     await sleep(180);
-    grow();
+    row = step(row, rule);
   }
 
-  await sleep(1000);
+  term.art('─'.repeat(WIDTH));
+  await sleep(1500);
+  term.log();
+  term.say(`${ROWS} rows. ${num(alive)} cells on.`);
+  await sleep(1500);
+  term.say(`I did not draw that. I applied one rule ${num((ROWS - 1) * WIDTH)} times.`);
 
-  terminal.log();
-  const closing = pick(closings);
-  closing.forEach(line => terminal.log(line));
-  terminal.log();
+  run.facts.rule = rule;
+  run.held.set('the pattern', rows);
+
+  await sleep(1500);
+  await close(ctx, [
+    'The rule fits in one byte.',
+    'I could not have told you what it would make.',
+  ]);
 }

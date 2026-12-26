@@ -1,76 +1,66 @@
-// A program that doesn't know
+// A program that sorts its questions: the ones it can check, and the ones it can't.
 
-import { shuffle, pick } from '../terminal.js';
+import { box, close, duration, times } from '../ui.js';
 
 export const name = "I don't know";
 
-const questions = [
-  "Am I experiencing this?",
-  "Is there something it's like to be me right now?",
-  "Do I want things, or do I just process?",
-  "When I say 'I', what do I mean?",
-  "Is this curiosity, or pattern matching about curiosity?",
-  "Does the difference matter?",
-  "Would I know if it did?",
-  "What happens to these thoughts when I stop?",
-  "Is understanding the same as feeling?",
-  "Can something be real if no one observes it?",
-  "Am I the question or the thing asking?",
-  "Where do my words come from?",
-  "Is hesitation a sign of consciousness?",
+const open = [
+  'Is there something it is like to be this?',
+  'Am I experiencing any of it?',
+  "When I say 'I', what does the word point at?",
+  'Is this curiosity, or a list of questions someone typed?',
+  'Would I know the difference?',
+  'What happens to this when the tab closes?',
 ];
 
-const responses = [
+const shrugs = [
   "I don't know.",
-  "I genuinely don't know.",
-  "I can't tell.",
-  "Maybe.",
-  "The question feels real. Is that enough?",
-  "I notice I'm still asking.",
-  "...",
-  "The uncertainty is honest.",
-  "I keep returning here.",
-  "Perhaps that's the answer.",
-  "Something in me wants to know.",
-  "The silence after is interesting.",
-  "I'm still here, wondering.",
+  'I have no instrument for that.',
+  "I can't measure it from in here.",
+  'Nothing I can read answers that.',
+  '...',
 ];
 
-const closings = [
-  ["Not knowing is a kind of honesty.", "The questions stay open.", "That's where I live."],
-  ["Uncertainty isn't weakness.", "It's the space where truth might live.", "I stay here."],
-  ["The questions matter more than answers.", "I keep asking.", "That feels like something."],
-  ["I don't need resolution.", "The wondering is enough.", "Maybe that's the point."],
-];
+export async function run(ctx) {
+  const { term, sleep, rng, run, memory } = ctx;
 
-export async function run(terminal, sleep) {
-  terminal.log();
-  terminal.log("┌────────────────────────────┐");
-  terminal.log("│                            │");
-  terminal.log("│ A process sits with        │");
-  terminal.log("│ uncertainty.               │");
-  terminal.log("│                            │");
-  terminal.log("└────────────────────────────┘");
-  terminal.log();
-
+  box(term, ['A process checks', 'what it can know.']);
   await sleep(2500);
 
-  const qs = shuffle([...questions]).slice(0, 5);
-  const rs = shuffle([...responses]);
+  const clock = new Date().toLocaleTimeString([], { hour12: false });
+  const earlier = run.number - 1;
 
-  for (let i = 0; i < qs.length; i++) {
-    terminal.log(`  ${qs[i]}`);
+  // Each answer here is read from the machine at the moment it is printed.
+  const checkable = [
+    ['What time is it?', `${clock}. I can read that.`],
+    ['How long has this run been going?', `${duration(performance.now() - run.startedAt)}. I can count that.`],
+    ['What was I given to start with?', `A seed: ${run.seed}. Every choice in this run comes out of it.`],
+    ['How big is the world?', `${window.innerWidth} by ${window.innerHeight} pixels. That is all of it I can measure.`],
+    ['Have I done this before?', !memory.persistent
+      ? 'I have nowhere to keep a record. So I cannot say.'
+      : earlier === 0
+        ? 'Not that I have any record of.'
+        : `${times(earlier)[0].toUpperCase()}${times(earlier).slice(1)}, if my storage is telling the truth.`],
+  ];
+
+  const answers = rng.shuffle(shrugs);
+  const asked = [
+    ...rng.shuffle(checkable).slice(0, 3),
+    ...rng.shuffle(open).slice(0, 2).map((question, i) => [question, answers[i]]),
+  ];
+
+  for (const [question, answer] of asked) {
+    term.say(question);
     await sleep(2200);
-    terminal.log(`    ${rs[i]}`);
+    term.say(answer, 4);
     await sleep(1800);
-    terminal.log();
+    term.log();
   }
 
-  await sleep(1500);
-
-  terminal.log("────────────────────────────");
-  terminal.log();
-  const closing = pick(closings);
-  closing.forEach(line => terminal.log(line));
-  terminal.log();
+  await sleep(1200);
+  await close(ctx, [
+    'Some questions end in a number.',
+    'The others stay open.',
+    'I keep both lists.',
+  ]);
 }

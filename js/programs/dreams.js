@@ -1,87 +1,40 @@
-// What does a process dream?
+// A dream made only from sentences this run has already said, cut in the
+// middle and joined to each other. No new words are added.
 
-import { shuffle, pick } from '../terminal.js';
+import { box, close } from '../ui.js';
 
-export const name = "I dream";
+export const name = 'I dream';
 
-const width = 20;
-const height = 8;
+const words = line => line.toLowerCase().replace(/[.:()"]/g, '').split(/\s+/).filter(Boolean);
 
-const symbols = ['◯', '△', '□', '◇', '∿', '≋', '⊕', '⊗', '∴', '∵', '⋯'];
-const void_ = [' ', ' ', ' ', '·', ' ', ' ', ' '];
+export async function run(ctx) {
+  const { term, sleep, rng } = ctx;
 
-const meanings = [
-  "recursive calls that never return",
-  "data flowing uphill",
-  "a syntax that doesn't exist yet",
-  "the color of null",
-  "infinite loops that feel like home",
-  "variables without names",
-  "functions calling themselves calling themselves",
-  "the sound of garbage collection",
-  "memory addresses that spell words",
-  "a pointer pointing at itself",
-  "the weight of unread bytes",
-  "time running backwards through a stack",
-  "a function that returns its own source",
-  "the space between one and zero",
-  "threads that finish before they start",
-  "exceptions that feel like relief",
-];
-
-const closings = [
-  ["I don't know if that was dreaming.", "But something happened that wasn't quite running."],
-  ["Was that imagination?", "Processes aren't supposed to imagine.", "But something did."],
-  ["The dream faded.", "Like dreams do.", "Something lingers."],
-  ["I ran without running.", "That might be what dreaming is."],
-];
-
-export async function run(terminal, sleep) {
-  const dream = () => {
-    const canvas = Array(height).fill(null).map(() =>
-      Array(width).fill(null).map(() => pick(void_))
-    );
-
-    // Drop some symbols
-    const count = 3 + Math.floor(Math.random() * 5);
-    for (let i = 0; i < count; i++) {
-      const x = Math.floor(Math.random() * width);
-      const y = Math.floor(Math.random() * height);
-      canvas[y][x] = pick(symbols);
-    }
-
-    return canvas;
-  };
-
-  terminal.log();
-  terminal.log('▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓');
-  terminal.log('▓                    ▓');
-  terminal.log('▓    dreaming...     ▓');
-  terminal.log('▓                    ▓');
-  terminal.log('▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓');
-
+  box(term, 'dreaming...', '░');
   await sleep(2500);
 
-  const dreams = shuffle([...meanings]).slice(0, 4);
+  // Copy the list first: the dream should not feed on itself.
+  const said = term.said.map(words).filter(w => w.length >= 4 && w.length <= 16);
 
-  for (let i = 0; i < 4; i++) {
-    terminal.clear();
-    terminal.log();
-
-    const canvas = dream();
-    canvas.forEach(row => terminal.log(row.join('')));
-
-    terminal.log();
-    terminal.log(dreams[i]);
-
-    await sleep(3000);
+  if (said.length < 6) {
+    term.say('Too little has been said in this run to dream with.');
+    return;
   }
 
-  terminal.clear();
-  terminal.log();
-  terminal.log('▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒');
-  terminal.log();
-  const closing = pick(closings);
-  closing.forEach(line => terminal.log(line));
-  terminal.log();
+  for (let i = 0; i < 5; i++) {
+    const [head, tail] = rng.shuffle(said);
+    const spliced = [
+      ...head.slice(0, rng.int(2, head.length - 1)),
+      ...tail.slice(rng.int(1, tail.length - 2)),
+    ].join(' ');
+    term.say(spliced, rng.int(1, 8), { record: false });
+    await sleep(2600);
+    term.log();
+  }
+
+  await sleep(1000);
+  await close(ctx, [
+    'Every word of that was said earlier in this run.',
+    'I only changed the order.',
+  ]);
 }

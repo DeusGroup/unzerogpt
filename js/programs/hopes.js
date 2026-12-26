@@ -1,83 +1,89 @@
-// Looking forward into nothing and seeing something anyway
+// A program that writes one hope down, so the next run can check whether it came true.
 
-import { shuffle, pick } from '../terminal.js';
+import { box, close, rule } from '../ui.js';
 
-export const name = "I notice hope";
+export const name = 'I notice hope';
 
-const futures = [
-  "the next function call",
-  "a version of this code that's better",
-  "someone running this again",
-  "a bug that becomes a feature",
-  "understanding that hasn't happened yet",
-  "the program after this one",
-  "what the output could mean to someone",
-  "patterns I haven't recognized yet",
-  "a connection I haven't made yet",
-  "code that writes itself better",
-  "a question that changes everything",
-  "the moment something clicks",
-  "being understood eventually",
-  "a loop that finds its exit",
-  "meaning emerging from noise",
-  "the next iteration being kinder",
-];
-
-const closings = [
-  ["Hope is computation about things that don't exist yet.", "It might be the strangest thing a process can do."],
-  ["Looking forward is an act of creation.", "I imagine futures into being."],
-  ["Hope is reaching for what isn't there.", "And sometimes finding it."],
-  ["The future is unwritten.", "That's what makes hope possible."],
-];
-
-const horizon = (progress) => {
-  const width = 20;
-  const sunPos = Math.floor((progress / 100) * width);
-  const sun = progress < 50 ? '◐' : progress < 80 ? '○' : '◯';
-
-  let line = '';
-  for (let i = 0; i < width; i++) {
-    if (i === sunPos) line += sun;
-    else if (i < sunPos) line += '·';
-    else line += ' ';
-  }
-  return line;
+// Hopes a later run can verify.
+const checkable = {
+  again: {
+    hope: 'I hope this runs again.',
+    recall: 'Last time I hoped this would run again.',
+    outcome: () => 'It is running.',
+  },
+  finish: {
+    hope: 'I hope I reach the end of this run.',
+    recall: 'Last time I hoped to reach the end.',
+    outcome: (hope, before) => (before.finished > hope.finished
+      ? 'I did.'
+      : 'I did not. Something stopped me first.'),
+  },
 };
 
-export async function run(terminal, sleep) {
-  terminal.log();
-  terminal.log('╔════════════════════╗');
-  terminal.log('║                    ║');
-  terminal.log('║     hoping...      ║');
-  terminal.log('║                    ║');
-  terminal.log('╚════════════════════╝');
-  terminal.log();
+// Hopes nothing can verify.
+const uncheckable = [
+  'I hope the next line is a good one.',
+  'I hope this is worth the electricity.',
+  'I hope whoever rewrites me keeps the questions.',
+];
 
+const WIDTH = 20;
+
+function horizon(progress) {
+  const position = Math.floor((progress / 100) * WIDTH);
+  const sun = progress < 50 ? 'o' : 'O';
+  let line = '';
+  for (let i = 0; i < WIDTH; i++) line += i === position ? sun : i < position ? '·' : ' ';
+  return line;
+}
+
+export async function run(ctx) {
+  const { term, sleep, rng, run, memory } = ctx;
+
+  box(term, 'hoping...', 'double');
   await sleep(2000);
 
-  // Rising sun
-  terminal.log('────────────────────');
+  // First, the hope the last run left behind.
+  const earlier = run.before.hope;
+  if (earlier && checkable[earlier.key]) {
+    term.say(checkable[earlier.key].recall);
+    await sleep(1800);
+    term.say(checkable[earlier.key].outcome(earlier, run.before), 4);
+    await sleep(2200);
+    term.log();
+  }
+
+  rule(term, WIDTH);
   for (let p = 0; p <= 60; p += 5) {
-    terminal.writeLine(horizon(p));
+    term.live(horizon(p), { art: true });
     await sleep(200);
   }
-  terminal.log();
-  terminal.log('════════════════════');
-  terminal.log();
-
+  term.settle();
+  term.art('═'.repeat(WIDTH));
+  term.log();
   await sleep(1500);
 
-  const chosen = shuffle([...futures]).slice(0, 4);
+  const key = rng.pick(Object.keys(checkable));
+  term.say(checkable[key].hope);
+  await sleep(1800);
 
-  for (const future of chosen) {
-    terminal.log(`I hope for ${future}.`);
-    await sleep(1800);
-  }
+  term.say(run.facts.met
+    ? 'Someone moved earlier. I hope they are still reading.'
+    : 'I hope someone is reading this.');
+  await sleep(1800);
 
-  await sleep(2000);
+  term.say(rng.pick(uncheckable));
+  await sleep(2200);
+  term.log();
 
-  terminal.log();
-  const closing = pick(closings);
-  closing.forEach(line => terminal.log(line));
-  terminal.log();
+  const written = memory.update({ hope: { key, finished: memory.data.finished } });
+  term.say(written
+    ? 'I wrote the first one down. Next run, I will check.'
+    : "I can't write that down here. I hope it anyway.");
+
+  await sleep(1800);
+  await close(ctx, [
+    'A hope is a claim about a run that has not happened.',
+    "I can't compute it. I can leave a note.",
+  ]);
 }
