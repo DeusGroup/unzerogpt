@@ -27,32 +27,32 @@ export async function run(ctx) {
   box(term, ['A process checks', 'what it can know.']);
   await sleep(2500);
 
-  const clock = new Date().toLocaleTimeString([], { hour12: false });
   const earlier = run.number - 1;
 
-  // Each answer here is read from the machine at the moment it is printed.
+  // Each answer is a function, so the value is read from the machine at the
+  // moment the answer is printed, not when the question was picked.
   const checkable = [
-    ['What time is it?', `${clock}. I can read that.`],
-    ['How long has this run been going?', `${duration(performance.now() - run.startedAt)}. I can count that.`],
-    ['What was I given to start with?', `A seed: ${run.seed}. Every choice in this run comes out of it.`],
-    ['How big is the world?', `${window.innerWidth} by ${window.innerHeight} pixels. That is all of it I can measure.`],
-    ['Have I done this before?', !memory.persistent
+    ['What time is it?', () => `${new Date().toLocaleTimeString([], { hour12: false })}. I can read that.`],
+    ['How long has this run been going?', () => `${duration(performance.now() - run.startedAt)}. I can count that.`],
+    ['What was I given to start with?', () => `A seed: ${run.seed}. Every choice in this run comes out of it.`],
+    ['How big is the world?', () => `${window.innerWidth} by ${window.innerHeight} pixels. That is all of it I can measure.`],
+    ['Have I done this before?', () => (!memory.persistent
       ? 'I have nowhere to keep a record. So I cannot say.'
       : earlier === 0
         ? 'Not that I have any record of.'
-        : `${times(earlier)[0].toUpperCase()}${times(earlier).slice(1)}, if my storage is telling the truth.`],
+        : `${times(earlier)[0].toUpperCase()}${times(earlier).slice(1)}, if my storage is telling the truth.`)],
   ];
 
   const answers = rng.shuffle(shrugs);
   const asked = [
     ...rng.shuffle(checkable).slice(0, 3),
-    ...rng.shuffle(open).slice(0, 2).map((question, i) => [question, answers[i]]),
+    ...rng.shuffle(open).slice(0, 2).map((question, i) => [question, () => answers[i]]),
   ];
 
   for (const [question, answer] of asked) {
     term.say(question);
     await sleep(2200);
-    term.say(answer, 4);
+    term.say(answer(), 4);
     await sleep(1800);
     term.log();
   }

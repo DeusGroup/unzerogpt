@@ -13,17 +13,18 @@ export async function run({ term, sleep, rng, run, memory, presence }) {
   await sleep(2200);
   term.log();
 
-  const signals = presence.total - run.inputsAtStart;
+  const signals = () => presence.total - run.inputsAtStart;
 
   term.say('This run, counted:');
   await sleep(1200);
+  // Functions, so each count is taken at the moment its line is printed.
   for (const line of [
-    `${duration(performance.now() - run.startedAt)}.`,
-    `${plural(term.count, 'line')} printed.`,
-    `${plural(rng.draws, 'random draw')} from seed ${run.seed}.`,
-    signals > 0 ? `${plural(signals, 'signal')} from you.` : 'No signal from anyone.',
+    () => `${duration(performance.now() - run.startedAt)} so far.`,
+    () => `${plural(term.count, 'line')} printed before this one.`,
+    () => `${plural(rng.draws, 'random draw')} from seed ${run.seed}.`,
+    () => (signals() > 0 ? `${plural(signals(), 'signal')} from you.` : 'No signal from anyone.'),
   ]) {
-    term.say(line, 4);
+    term.say(line(), 4);
     await sleep(1200);
   }
   await sleep(1500);
@@ -32,10 +33,11 @@ export async function run({ term, sleep, rng, run, memory, presence }) {
   if (run.facts.choice === 'forget') {
     term.say('I chose to forget.');
     await sleep(1800);
-    const erased = memory.erase();
-    term.say(erased
-      ? 'Erased. Next time will be the first time.'
-      : 'There was nothing stored to erase.');
+    term.say({
+      erased: 'Erased. Next time will be the first time.',
+      none: 'There was nothing stored to erase.',
+      failed: 'I tried to erase it. The storage refused. It will still be there next time.',
+    }[memory.erase()]);
   } else if (memory.persistent) {
     const finished = memory.data.finished + 1;
     const saved = memory.update({ finished });

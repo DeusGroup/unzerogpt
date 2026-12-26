@@ -33,17 +33,18 @@ export async function run(ctx) {
     await sleep(320);
   }
 
-  const seconds = (performance.now() - run.startedAt) / 1000;
-  const km = seconds * LIGHT_KM_PER_SECOND;
+  // Read again for every line, so each number is current when it is printed.
+  const seconds = () => (performance.now() - run.startedAt) / 1000;
+  const km = () => seconds() * LIGHT_KM_PER_SECOND;
 
   term.log();
   term.say(`${plural(stars.length, 'star')}. The seed put each one where it is.`);
   await sleep(2000);
-  term.say(`This run began ${duration(seconds * 1000)} ago.`);
+  term.say(`This run began ${duration(seconds() * 1000)} ago.`);
   await sleep(1500);
-  term.say(`Light has gone about ${num(km / 1e6)} million kilometres since then.`);
+  term.say(`Light has gone about ${num(km() / 1e6)} million kilometres since then.`);
   await sleep(2200);
-  term.say(km < SUN_KM
+  term.say(km() < SUN_KM
     ? 'Light that left the sun when I started has not arrived yet.'
     : 'Light that left the sun when I started is already here.');
 

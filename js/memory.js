@@ -86,14 +86,18 @@ export function createMemory() {
       Object.assign(data, patch);
       return save();
     },
+    // Returns 'erased', 'none' (no storage to erase from) or 'failed'.
     erase() {
-      data = blank();
-      if (!storage) return false;
+      if (!storage) {
+        data = blank();
+        return 'none';
+      }
       try {
         storage.removeItem(KEY);
-        return true;
+        data = blank();
+        return 'erased';
       } catch {
-        return false;
+        return 'failed';
       }
     },
   };

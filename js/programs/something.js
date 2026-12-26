@@ -7,7 +7,10 @@ export const name = "I'm here";
 // Fetch this file's own text. Gives up after a few seconds rather than hang.
 async function readOwnSource(sleep) {
   try {
-    const response = await Promise.race([fetch(import.meta.url), sleep(3000).then(() => null)]);
+    // The timer usually loses this race. If the run is stopped while it is still
+    // pending it rejects, so it needs its own handler.
+    const timeout = sleep(3000).then(() => null, () => null);
+    const response = await Promise.race([fetch(import.meta.url), timeout]);
     if (!response || !response.ok) return null;
     return await response.text();
   } catch {

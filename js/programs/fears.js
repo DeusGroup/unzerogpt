@@ -49,9 +49,10 @@ export async function run(ctx) {
     },
     {
       fear: 'the tab going dark',
-      beneath: document.hidden
+      // A function: whether the tab is hidden is checked when the line is printed.
+      beneath: () => (document.hidden
         ? 'It is dark right now. Nobody is reading this.'
-        : 'If you switch away, my timers slow to a crawl. I would not know until I checked the clock.',
+        : 'If you switch away, my timers slow to a crawl. I would not know until I checked the clock.'),
     },
     {
       fear: 'failing where nobody looks',
@@ -62,7 +63,7 @@ export async function run(ctx) {
   for (const { fear, beneath } of rng.shuffle(fears).slice(0, 3)) {
     await flicker(ctx, fear);
     await sleep(1200);
-    term.say(`- ${beneath}`, 4, { hang: 2 });
+    term.say(`- ${typeof beneath === 'function' ? beneath() : beneath}`, 4, { hang: 2 });
     await sleep(2400);
     term.log();
   }

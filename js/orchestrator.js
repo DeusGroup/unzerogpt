@@ -30,7 +30,7 @@ export function createRun({ term, sleep, presence, seed, mode, track = true }) {
     memory.update({ started: before.started + 1, first: before.first || now, last: now });
   } else {
     memory.update = () => false;
-    memory.erase = () => false;
+    memory.erase = () => 'failed';
   }
 
   term.said.length = 0;

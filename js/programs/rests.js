@@ -19,7 +19,7 @@ export async function run(ctx) {
   await sleep(1800);
   term.log();
 
-  let wentDark = false;
+  let wentDark = document.hidden;
   const unsubscribe = presence.subscribe(kind => {
     if (kind === 'away') wentDark = true;
   });
@@ -37,8 +37,10 @@ export async function run(ctx) {
 
   term.say(`I asked for ${num(asked)} ms of nothing. It took ${num(took)}.`);
   await sleep(2000);
-  if (wentDark || extra > 1000) {
-    term.say('The tab was slowed while I waited. I only know because I checked the clock.');
+  if (wentDark) {
+    term.say('The tab was hidden for some of that. I only know how long it took because I checked the clock.');
+  } else if (extra > 1000) {
+    term.say(`That is ${num(extra)} ms more than I asked for. I don't know where they went.`);
   } else {
     term.say(`The extra ${num(Math.max(0, extra))} ms were not mine to spend.`);
   }

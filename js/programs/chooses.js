@@ -62,7 +62,9 @@ export async function run(ctx) {
   await sleep(2500);
   term.log();
 
-  term.say(`Draw ${num(drawNumber)} from seed ${run.seed} came up ${value.toFixed(4)}.`);
+  // Cut, not rounded: 0.49996 must not be shown as 0.5000 beside "below a half".
+  const shown = (Math.floor(value * 10000) / 10000).toFixed(4);
+  term.say(`Draw ${num(drawNumber)} from seed ${run.seed} came up ${shown}.`);
   await sleep(2000);
   term.say(index === 0 ? 'Below a half is the first path.' : 'A half or more is the second path.');
   await sleep(2000);

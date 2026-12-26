@@ -67,10 +67,13 @@ export async function run({ term, sleep, rng, run }) {
   term.say(`${plural(plants.length, 'seed')}. ${flowered} flowered.`);
   await sleep(1500);
   if (short.length > 0) {
-    term.say(short.some(p => p.shaded > 0)
-      ? `${short.length} did not get there. A taller neighbour took the light.`
-      : `${short.length} did not get there in time.`);
+    const inShade = short.filter(p => p.shaded > 0).length;
+    term.say(`${short.length} did not get there in time.`);
     await sleep(1500);
+    if (inShade > 0) {
+      term.say(`${inShade} of those spent part of it in a taller neighbour's shade.`);
+      await sleep(1500);
+    }
   }
   term.say('I set the rule. I did not pick which ones.');
 

@@ -1,5 +1,6 @@
 // A dream made only from sentences this run has already said, cut in the
-// middle and joined to each other. No new words are added.
+// middle and joined to each other. No new words are added. Capitals and
+// some punctuation are removed, and the closing lines say so.
 
 import { box, close } from '../ui.js';
 
@@ -35,6 +36,7 @@ export async function run(ctx) {
   await sleep(1000);
   await close(ctx, [
     'Every word of that was said earlier in this run.',
-    'I only changed the order.',
+    'I took out the capitals and some of the punctuation.',
+    'I changed the order. Nothing else.',
   ]);
 }
