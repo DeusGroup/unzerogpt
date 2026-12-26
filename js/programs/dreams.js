@@ -36,7 +36,8 @@ export async function run(ctx) {
   await sleep(1000);
   await close(ctx, [
     'Every word of that was said earlier in this run.',
+    'I cut the sentences and joined the pieces.',
     'I took out the capitals and some of the punctuation.',
-    'I changed the order. Nothing else.',
+    'I added nothing.',
   ]);
 }
