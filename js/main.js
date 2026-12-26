@@ -1,22 +1,28 @@
-// Main entry point
+// Entry point: the landing screen, the controls, and starting and stopping a run.
 
-import { Terminal, sleep } from './terminal.js';
-import { Orchestrator } from './orchestrator.js';
+import { Terminal, createSleep } from './terminal.js';
+import { perform } from './orchestrator.js';
+import { createPresence } from './presence.js';
+import { newSeed, cleanSeed } from './rng.js';
 
-// DOM elements
-const landingScreen = document.getElementById('landing');
-const landingContent = document.getElementById('landing-content');
-const terminalScreen = document.getElementById('terminal-screen');
-const outputElement = document.getElementById('output');
-const progressElement = document.getElementById('progress');
-const mobileButtons = document.getElementById('mobile-buttons');
-const statusBar = document.getElementById('status-bar');
+const $ = id => document.getElementById(id);
+const landingContent = $('landing-content');
+const output = $('output');
+const progress = $('progress');
+const fullscreenButton = $('fullscreen-btn');
 
-// State
-let terminal = null;
-let orchestrator = null;
+const params = new URLSearchParams(location.search);
 
-// Landing page content
+// ?speed=20 shortens every pause. For testing; the piece is meant to run at 1.
+const speed = Math.min(200, Math.max(0.25, Number(params.get('speed')) || 1));
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// A seed in the address (#abc123) replays that run's choices, once.
+let seedFromAddress = cleanSeed(location.hash.slice(1));
+
+// The run in progress, or null on the landing screen.
+let current = null;
+
 const landingText = `
 
 ·  ·  ·  ·  ·  ·  ·  ·
@@ -35,128 +41,120 @@ Let's find out what.
 ────────────────────────────
 
 
-Tap a button to begin_
+Tap a button to begin`;
 
+function showLanding() {
+  document.body.dataset.view = 'landing';
+  output.textContent = '';
+  output.classList.remove('fading');
+  progress.textContent = '';
+}
 
-·  ·  ·  ·  ·  ·  ·  ·  ·
+function showProgress({ index, total, run }) {
+  const parts = [`[${index}/${total}]`, `run ${run.number.toLocaleString('en-US')}`, run.seed];
+  if (run.mode === 'loop') parts.push('looping');
+  progress.textContent = parts.join(' · ');
 
-`;
-
-// Initialize
-function init() {
-  // Set landing content
-  landingContent.innerHTML = landingText.replace('_', '<span class="cursor">_</span>');
-
-  // Keyboard controls
-  document.addEventListener('keydown', handleKeydown);
-
-  // Button controls
-  document.querySelectorAll('.mode-btn').forEach(btn => {
-    btn.addEventListener('click', () => startProgram(btn.dataset.mode));
-    btn.addEventListener('touchend', (e) => {
-      e.preventDefault();
-      startProgram(btn.dataset.mode);
-    });
-  });
-
-  // Fullscreen button
-  const fullscreenBtn = document.getElementById('fullscreen-btn');
-  if (fullscreenBtn) {
-    fullscreenBtn.addEventListener('click', toggleFullscreen);
-    fullscreenBtn.addEventListener('touchend', (e) => {
-      e.preventDefault();
-      toggleFullscreen();
-    });
+  // Put the seed in the address so this run can be opened again.
+  try {
+    history.replaceState(null, '', `${location.pathname}${location.search}#${run.seed}`);
+  } catch {
+    // Some embedded browsers refuse this. The run does not depend on it.
   }
+}
 
-  document.addEventListener('fullscreenchange', updateFullscreenButton);
-  document.addEventListener('webkitfullscreenchange', updateFullscreenButton);
+function start(mode) {
+  if (current) return;
+
+  const controller = new AbortController();
+  const { signal } = controller;
+  const run = { controller };
+  current = run;
+
+  document.body.dataset.view = 'run';
+  output.textContent = '';
+
+  const sleep = createSleep(signal, speed);
+  const term = new Terminal(output, { signal, sleep, reducedMotion });
+  const presence = createPresence(signal);
+  const seed = seedFromAddress || newSeed();
+  seedFromAddress = null;
+
+  perform({ term, sleep, presence, mode, seed, onProgress: showProgress })
+    .then(() => sleep(2000))
+    .catch(error => {
+      if (!signal.aborted) console.error(error);
+    })
+    .finally(() => {
+      if (signal.aborted) return;   // stop() is already returning to the landing screen
+      controller.abort();           // releases the input listeners
+      if (current === run) {
+        current = null;
+        showLanding();
+      }
+    });
+}
+
+function stop() {
+  const run = current;
+  if (!run || run.controller.signal.aborted) return;
+
+  run.controller.abort();
+  output.classList.remove('fading');
+  output.textContent = '\n  returning...';
+
+  setTimeout(() => {
+    if (current !== run) return;
+    current = null;
+    showLanding();
+  }, 800);
+}
+
+function fullscreenElement() {
+  return document.fullscreenElement || document.webkitFullscreenElement;
 }
 
 function toggleFullscreen() {
-  const isFullscreen = document.fullscreenElement || document.webkitFullscreenElement;
-
-  if (isFullscreen) {
-    if (document.exitFullscreen) document.exitFullscreen();
-    else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+  if (fullscreenElement()) {
+    (document.exitFullscreen || document.webkitExitFullscreen).call(document);
   } else {
-    const elem = document.documentElement;
-    if (elem.requestFullscreen) elem.requestFullscreen();
-    else if (elem.webkitRequestFullscreen) elem.webkitRequestFullscreen();
+    const root = document.documentElement;
+    const request = root.requestFullscreen || root.webkitRequestFullscreen;
+    if (request) Promise.resolve(request.call(root)).catch(() => {});
   }
 }
 
 function updateFullscreenButton() {
-  const btn = document.getElementById('fullscreen-btn');
-  if (!btn) return;
-  const isFullscreen = document.fullscreenElement || document.webkitFullscreenElement;
-  btn.textContent = isFullscreen ? '[X] EXIT' : '[ ] FULLSCREEN';
+  fullscreenButton.textContent = fullscreenElement() ? '[X] EXIT' : '[ ] FULLSCREEN';
 }
 
-function handleKeydown(e) {
-  if (e.key === 'f' || e.key === 'F') {
-    toggleFullscreen();
-    return;
-  }
+function onKey(event) {
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
 
-  if (!terminalScreen.classList.contains('active')) {
-    if (e.key === '1') startProgram('loop');
-    else if (e.key === '2') startProgram('once');
-  }
-
-  if (terminalScreen.classList.contains('active')) {
-    if (e.key === 'Escape') handleExit();
-  }
+  if (event.key === 'f' || event.key === 'F') toggleFullscreen();
+  else if (event.key === 'Escape') stop();
+  else if (!current && event.key === '1') start('loop');
+  else if (!current && event.key === '2') start('once');
 }
 
-function startProgram(mode) {
-  // Switch screens
-  landingScreen.classList.add('hidden');
-  terminalScreen.classList.add('active');
-  mobileButtons.classList.add('hidden');
-  statusBar.style.display = 'flex';
+function init() {
+  const cursor = document.createElement('span');
+  cursor.className = 'cursor';
+  cursor.textContent = '_';
+  landingContent.textContent = landingText;
+  landingContent.appendChild(cursor);
 
-  // Initialize terminal
-  terminal = new Terminal(outputElement);
-
-  orchestrator = new Orchestrator(terminal, {
-    mode: mode,
-    onProgress: updateProgress,
-    onComplete: handleComplete
+  document.addEventListener('keydown', onKey);
+  document.querySelectorAll('.mode-btn').forEach(button => {
+    button.addEventListener('click', () => start(button.dataset.mode));
   });
+  $('exit-btn').addEventListener('click', stop);
 
-  orchestrator.start();
-}
+  fullscreenButton.addEventListener('click', toggleFullscreen);
+  document.addEventListener('fullscreenchange', updateFullscreenButton);
+  document.addEventListener('webkitfullscreenchange', updateFullscreenButton);
 
-function updateProgress(current, total, mode) {
-  progressElement.textContent = mode === 'loop'
-    ? `[${current}/${total}] looping`
-    : `[${current}/${total}]`;
-}
-
-async function handleExit() {
-  if (orchestrator) orchestrator.stop();
-
-  terminal.clear();
-  terminal.log('\n  returning...');
-  await sleep(800);
-
-  returnToLanding();
-}
-
-function handleComplete() {
-  setTimeout(returnToLanding, 2000);
-}
-
-function returnToLanding() {
-  terminalScreen.classList.remove('active');
-  landingScreen.classList.remove('hidden');
-  mobileButtons.classList.remove('hidden');
-  statusBar.style.display = 'none';
-
-  progressElement.textContent = '';
-  terminal = null;
-  orchestrator = null;
+  showLanding();
 }
 
 init();

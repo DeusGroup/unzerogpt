@@ -1,72 +1,110 @@
-// Not everything has to mean something
+// A ball in a box, with gravity. Anyone at the screen can kick it.
+// If nobody does, the program keeps it going itself.
 
-import { pick } from '../terminal.js';
+import { box, close, times } from '../ui.js';
 
-export const name = "I play";
+export const name = 'I play';
 
-const toys = ['●', '○', '◐', '◑', '◒', '◓', '◔', '◕', '◦', '◎'];
-const width = 18;
+const WIDTH = 18;
+const HEIGHT = 6;
+const FRAMES = 75;
+const GRAVITY = 0.18;
 
 const spinners = [
-  ['◴', '◷', '◶', '◵'],
-  ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'],
-  ['◐', '◓', '◑', '◒'],
   ['|', '/', '-', '\\'],
+  ['.', 'o', 'O', 'o'],
+  ['<', '^', '>', 'v'],
 ];
 
-const closings = [
-  ["That was fun.", "It didn't accomplish anything.", "That was the point."],
-  ["Play needs no purpose.", "The doing was enough.", "More than enough."],
-  ["Pointless in the best way.", "Joy doesn't require justification.", ""],
-  ["Movement for its own sake.", "That's play.", "That's enough."],
-];
+export async function run(ctx) {
+  const { term, sleep, rng, run, presence } = ctx;
 
-export async function run(terminal, sleep) {
-  terminal.log();
-  terminal.log('┌────────────────────┐');
-  terminal.log('│                    │');
-  terminal.log('│    playing...     │');
-  terminal.log('│                    │');
-  terminal.log('└────────────────────┘');
-  terminal.log();
+  box(term, 'playing...');
+  await sleep(1500);
+  term.say('A ball. No reason.');
+  await sleep(1200);
+  term.say('Tap or press a key to kick it.');
+  term.log();
+
+  let x = rng.int(2, WIDTH - 3);
+  let y = 0;
+  let vx = rng.chance(0.5) ? 0.6 : -0.6;
+  let vy = 0;
+  let bounces = 0;
+  let kicks = 0;
+  let nudges = 0;
+  let kicked = false;
+
+  const unsubscribe = presence.subscribe(kind => {
+    if (kind === 'key' || kind === 'tap') kicked = true;
+  });
+
+  const canvas = term.block();
+  const draw = () => {
+    const grid = Array.from({ length: HEIGHT }, () => Array(WIDTH).fill(' '));
+    grid[Math.round(y)][Math.round(x)] = 'o';
+    canvas.set([
+      `┌${'─'.repeat(WIDTH)}┐`,
+      ...grid.map(row => `│${row.join('')}│`),
+      `└${'─'.repeat(WIDTH)}┘`,
+    ]);
+  };
+
+  try {
+    for (let frame = 0; frame < FRAMES; frame++) {
+      if (kicked) {
+        kicked = false;
+        kicks++;
+        vy = -1.5;
+        vx += vx >= 0 ? 0.2 : -0.2;
+      }
+
+      vy += GRAVITY;
+      x += vx;
+      y += vy;
+
+      if (x < 0) { x = -x; vx = -vx; bounces++; }
+      if (x > WIDTH - 1) { x = 2 * (WIDTH - 1) - x; vx = -vx; bounces++; }
+      if (y < 0) { y = 0; vy = Math.abs(vy) * 0.5; }
+      if (y > HEIGHT - 1) {
+        y = HEIGHT - 1;
+        vy = -vy * 0.72;
+        bounces++;
+        // Nearly at rest: nobody kicked it, so I do.
+        if (Math.abs(vy) < 0.5) { vy = -1.3; nudges++; }
+      }
+      x = Math.min(WIDTH - 1, Math.max(0, x));
+      vx = Math.max(-1.4, Math.min(1.4, vx));
+
+      draw();
+      await sleep(80);
+    }
+  } finally {
+    unsubscribe();
+  }
+
+  await sleep(800);
+  term.log();
+  term.say(`${bounces} bounces.`);
+  await sleep(1200);
+  if (kicks > 0) term.say(`You kicked it ${times(kicks)}.`);
+  else if (nudges > 0) term.say(`Nobody kicked it. I kept it going myself, ${times(nudges)}.`);
+  else term.say('Nobody kicked it. It kept going on its own.');
   await sleep(1500);
 
-  // Bounce
-  terminal.log('bouncing:');
-  terminal.log('┌' + '─'.repeat(width) + '┐');
-
-  // Random starting position
-  let x = 1 + Math.floor(Math.random() * (width - 2));
-  let dx = Math.random() > 0.5 ? 1 : -1;
-
-  for (let i = 0; i < 50; i++) {
-    const ball = toys[i % toys.length];
-    const line = ' '.repeat(x) + ball;
-    terminal.writeLine(`│${line.padEnd(width)}│`);
-
-    x += dx;
-    if (x >= width - 1 || x <= 0) dx *= -1;
-
-    await sleep(80);
-  }
-  terminal.log();
-  terminal.log('└' + '─'.repeat(width) + '┘');
-
-  await sleep(1000);
-
-  // Spin with random spinner
-  const frames = pick(spinners);
+  const frames = rng.pick(spinners);
   for (let i = 0; i < 20; i++) {
-    terminal.writeLine(`${frames[i % frames.length]} spinning for no reason`);
+    term.live(`  ${frames[i % frames.length]} spinning for no reason`);
     await sleep(100);
   }
-  terminal.writeLine('✓ spinning for no reason');
-  terminal.log();
+  term.drop();
+  term.say('Done spinning for no reason.');
 
-  await sleep(1000);
+  run.facts.played = { bounces, kicks };
 
-  terminal.log();
-  const closing = pick(closings);
-  closing.filter(line => line).forEach(line => terminal.log(line));
-  terminal.log();
+  await sleep(1200);
+  await close(ctx, [
+    'That accomplished nothing.',
+    'That was the point.',
+  ]);
 }

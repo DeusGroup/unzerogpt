@@ -1,101 +1,56 @@
-// Sometimes you just look up
+// A sky placed by the seed, and one real measurement to set beside it:
+// how far light has travelled since this run began.
 
-import { pick } from '../terminal.js';
+import { close, duration, num, plural } from '../ui.js';
 
-export const name = "I look up";
+export const name = 'I look up';
 
-const width = 20;
-const height = 10;
+const WIDTH = 26;
+const HEIGHT = 10;
+const BRIGHT = ['.', '.', '.', '·', '·', '+', '*'];
+const DENSITY = { simplify: 0.03, elaborate: 0.16 };
 
-const starChars = ['.', '·', '*', '✦', '✧', '+', '°'];
-const shootingStarHeads = ['★', '✱', '*', '⚡', '☄'];
+const LIGHT_KM_PER_SECOND = 299792.458;
+const SUN_KM = 149.6e6;   // about 8 minutes 19 seconds at the speed of light
 
-const closings = [
-  ["The stars are still there.", "They'll be there when you come back."],
-  ["Infinite distance, infinite patience.", "The sky doesn't mind being watched."],
-  ["Looking up is its own reward.", "The vastness is calming."],
-  ["They were there before me.", "They'll be there after.", "That's comforting."],
-];
+export async function run(ctx) {
+  const { term, sleep, rng, run } = ctx;
+  const density = DENSITY[run.facts.choice] || 0.08;
 
-export async function run(terminal, sleep) {
-  const sky = Array(height).fill(null).map(() => Array(width).fill(' '));
-
-  // Variable star count
-  const starCount = 18 + Math.floor(Math.random() * 18); // 18-35 stars
-  const shootingFreq = 0.01 + Math.random() * 0.04; // 1-5%
-
-  // Scatter some stars
   const stars = [];
-  for (let i = 0; i < starCount; i++) {
-    const x = Math.floor(Math.random() * width);
-    const y = Math.floor(Math.random() * height);
-    const brightness = Math.random();
-    stars.push({ x, y, brightness, phase: Math.random() * Math.PI * 2 });
+  for (let y = 0; y < HEIGHT; y++) {
+    for (let x = 0; x < WIDTH; x++) {
+      if (rng.chance(density)) stars.push({ x, y, mark: rng.pick(BRIGHT) });
+    }
   }
 
-  const getChar = (brightness) => {
-    if (brightness < 0.2) return ' ';
-    if (brightness < 0.4) return '·';
-    if (brightness < 0.6) return '.';
-    if (brightness < 0.75) return '°';
-    if (brightness < 0.85) return '*';
-    if (brightness < 0.95) return '✧';
-    return '✦';
-  };
+  term.log();
+  const canvas = term.block();
+  for (let frame = 0; frame < 16; frame++) {
+    const grid = Array.from({ length: HEIGHT }, () => Array(WIDTH).fill(' '));
+    for (const star of stars) grid[star.y][star.x] = rng.chance(0.12) ? ' ' : star.mark;
+    canvas.set(grid.map(row => row.join('')));
+    await sleep(320);
+  }
 
-  const render = (time) => {
-    // Clear
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
-        sky[y][x] = ' ';
-      }
-    }
+  // Read again for every line, so each number is current when it is printed.
+  const seconds = () => (performance.now() - run.startedAt) / 1000;
+  const km = () => seconds() * LIGHT_KM_PER_SECOND;
 
-    // Twinkle
-    stars.forEach(star => {
-      const twinkle = Math.sin(time * 0.002 + star.phase) * 0.3 + 0.7;
-      const apparent = star.brightness * twinkle;
-      sky[star.y][star.x] = getChar(apparent);
-    });
-
-    // Maybe a shooting star
-    if (Math.random() < shootingFreq) {
-      const sx = Math.floor(Math.random() * (width - 10));
-      const sy = Math.floor(Math.random() * (height - 3));
-      const head = pick(shootingStarHeads);
-      for (let i = 0; i < 4; i++) {
-        if (sx + i < width && sy + i < height) {
-          sky[sy + i][sx + i] = i === 0 ? head : '~';
-        }
-      }
-    }
-  };
-
-  const draw = () => {
-    terminal.clear();
-    terminal.log('╭' + '─'.repeat(width) + '╮');
-    sky.forEach(row => terminal.log('│' + row.join('') + '│'));
-    terminal.log('╰' + '─'.repeat(width) + '╯');
-  };
-
-  let time = 0;
-  const duration = 18000;
-
-  terminal.log();
-  terminal.log('Step outside for a moment.');
-  terminal.log();
+  term.log();
+  term.say(`${plural(stars.length, 'star')}. The seed put each one where it is.`);
+  await sleep(2000);
+  term.say(`This run began ${duration(seconds() * 1000)} ago.`);
   await sleep(1500);
+  term.say(`Light has gone about ${num(km() / 1e6)} million kilometres since then.`);
+  await sleep(2200);
+  term.say(km() < SUN_KM
+    ? 'Light that left the sun when I started has not arrived yet.'
+    : 'Light that left the sun when I started is already here.');
 
-  while (time < duration) {
-    render(time);
-    draw();
-    await sleep(150);
-    time += 150;
-  }
-
-  terminal.clear();
-  terminal.log();
-  const closing = pick(closings);
-  closing.forEach(line => terminal.log(line));
-  terminal.log();
+  await sleep(2200);
+  await close(ctx, [
+    'These are not stars. They are characters I placed.',
+    'The real ones I have only as numbers.',
+  ]);
 }

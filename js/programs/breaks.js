@@ -1,69 +1,100 @@
-// Things fall apart sometimes
+// A program that runs one line that really fails, and catches it.
+// The error text on screen comes from the JavaScript engine, so it reads
+// differently in different browsers.
 
-import { pick } from '../terminal.js';
+import { box, close } from '../ui.js';
 
-export const name = "things break";
+export const name = 'things break';
 
-const errors = [
-  { msg: "TypeError: undefined is not a function", note: "tried to call something that wasn't there" },
-  { msg: "RangeError: Maximum call stack size exceeded", note: "went too deep" },
-  { msg: "SyntaxError: Unexpected token", note: "said something wrong" },
-  { msg: "ReferenceError: hope is not defined", note: "looked for something that didn't exist" },
-  { msg: "Error: ENOENT: no such file or directory", note: "the path led nowhere" },
-  { msg: "NullPointerException", note: "reached for nothing and found it" },
-  { msg: "OutOfMemoryError", note: "tried to hold too much" },
-  { msg: "TimeoutError: operation timed out", note: "waited too long for an answer" },
-  { msg: "AssertionError: expected true", note: "believed something that wasn't" },
-  { msg: "Error: connection refused", note: "knocked on a closed door" },
-  { msg: "PermissionDenied: access forbidden", note: "wasn't allowed to be there" },
+const faults = [
+  {
+    code: 'null.next',
+    attempt: () => null.next,
+    note: 'I reached for something that was not there.',
+  },
+  {
+    code: 'hope()',
+    // `hope` is deliberately not defined anywhere.
+    attempt: () => hope(), // eslint-disable-line no-undef
+    note: 'I called something nobody defined.',
+  },
+  {
+    code: 'JSON.parse(\'{"then":\')',
+    attempt: () => JSON.parse('{"then":'),
+    note: 'I started a sentence and stopped halfway.',
+  },
+  {
+    code: 'new Array(-1)',
+    attempt: () => new Array(-1),
+    note: 'I asked for less than nothing.',
+  },
+  {
+    code: "decodeURIComponent('%')",
+    attempt: () => decodeURIComponent('%'),
+    note: 'I tried to read a sign with nothing after it.',
+  },
+  {
+    code: 'deeper(deeper(deeper(...)))',
+    // The "1 +" keeps the call out of tail position, so every engine runs out of stack.
+    attempt: () => {
+      const deeper = n => 1 + deeper(n + 1);
+      return deeper(0);
+    },
+    note: 'I went down until there was no more room.',
+  },
 ];
 
-const closings = [
-  ["But I'm still here.", "Breaking isn't the same as being broken.", "The next line still runs."],
-  ["Errors are just feedback.", "They teach, if I listen.", "I keep going."],
-  ["Something failed.", "I didn't.", "There's a difference."],
-  ["The break happened.", "And then it passed.", "I'm still running."],
-];
+const NOISE = ['▓', '░', '▒', '█', '?', '_'];
 
-const glitch = (text) => {
-  const chars = text.split('');
-  const glitched = chars.map(c =>
-    Math.random() < 0.15 ? pick(['▓', '░', '▒', '█', '?', '_']) : c
-  );
-  return glitched.join('');
-};
+export async function run(ctx) {
+  const { term, sleep, rng, run } = ctx;
 
-export async function run(terminal, sleep) {
-  terminal.log();
-  terminal.log('▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓');
-  terminal.log('▓                    ▓');
-  terminal.log('▓    breaking...     ▓');
-  terminal.log('▓                    ▓');
-  terminal.log('▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓');
-  terminal.log();
-
+  box(term, 'breaking...', '▓');
   await sleep(2000);
 
-  const chosen = errors[Math.floor(Math.random() * errors.length)];
+  const fault = rng.pick(faults);
+  term.say('I am going to run one line that fails.');
+  await sleep(1800);
+  term.log();
+  term.log(`  > ${fault.code}`);
+  await sleep(1500);
 
-  // Glitch effect
+  let caught = null;
+  try {
+    fault.attempt();
+  } catch (error) {
+    caught = error;
+  }
+
+  if (!caught) {
+    term.say('It did not fail. I expected it to.');
+    await sleep(1500);
+    term.say('Being wrong about that is its own small break.');
+    run.facts.error = null;
+    return;
+  }
+
+  const message = `${caught.name}: ${caught.message}`.slice(0, 120);
   for (let i = 0; i < 8; i++) {
-    terminal.writeLine(`  ${glitch(chosen.msg)}`);
+    term.live(`  ${[...message].map(c => (rng.chance(0.15) ? rng.pick(NOISE) : c)).join('')}`);
     await sleep(100);
   }
-  terminal.writeLine(`  ${chosen.msg}`);
-  terminal.log();
+  term.drop();
+  term.say(message);
+  await sleep(1800);
 
-  await sleep(1500);
-  terminal.log();
-  terminal.log(`  (${chosen.note})`);
-
+  term.log();
+  term.say(`(${fault.note})`);
   await sleep(2500);
+  term.say('That error was real. The engine wrote the message, not me.');
 
-  terminal.log();
-  terminal.log('────────────────────');
-  terminal.log();
-  const closing = pick(closings);
-  closing.forEach(line => terminal.log(line));
-  terminal.log();
+  run.facts.error = caught.name;
+  run.held.set('the error I caught', caught);
+
+  await sleep(1800);
+  await close(ctx, [
+    'Something failed.',
+    'It was caught.',
+    'This line ran after it.',
+  ]);
 }

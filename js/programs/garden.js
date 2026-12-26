@@ -1,93 +1,82 @@
-// A garden that grows while you watch
+// A garden grown by one rule: a plant in the shade of a taller neighbour grows slowly.
+// The program sets the rule. It does not decide which plants make it.
 
-import { pick } from '../terminal.js';
+import { plural } from '../ui.js';
 
-export const name = "things grow";
+export const name = 'things grow';
 
-const width = 20;
-const height = 10;
-const ground = height - 1;
+const WIDTH = 20;
+const HEIGHT = 9;
+const SOIL = HEIGHT - 1;
+const TICKS = 12;
+const blooms = ['*', '@', '§', '%', '&'];
 
-const flora = {
-  seed: '.',
-  sprout: ',',
-  stem: '|',
-  leaves: ['♣', '♠', '✿', '❀', '⚘', '*', '@', '§', '♧', '❧', '☘', '✾'],
-};
+export async function run({ term, sleep, rng, run }) {
+  // 4 to 8 seeds in different columns, away from the edges.
+  const columns = rng.shuffle(Array.from({ length: WIDTH - 2 }, (_, i) => i + 1))
+    .slice(0, rng.int(4, 8))
+    .sort((a, b) => a - b);
 
-const closings = [
-  "A garden grew here.",
-  "Something took root.",
-  "Growth happened quietly.",
-  "The seeds found their way.",
-];
+  const plants = columns.map(x => ({ x, height: 0, reach: rng.int(2, 6), bloom: null, shaded: 0 }));
 
-// Generate random plant positions
-const generateSpots = () => {
-  const count = 4 + Math.floor(Math.random() * 5); // 4-8 plants
-  const spots = new Set();
-  while (spots.size < count) {
-    spots.add(1 + Math.floor(Math.random() * (width - 2))); // avoid edges
-  }
-  return [...spots].sort((a, b) => a - b);
-};
+  const shadedBy = plant =>
+    plants.some(other => other !== plant && Math.abs(other.x - plant.x) <= 2 && other.height >= plant.height + 2);
 
-export async function run(terminal, sleep) {
-  const garden = Array(height).fill(null).map(() => Array(width).fill(' '));
-
-  // Plant the ground
-  for (let x = 0; x < width; x++) {
-    garden[ground][x] = '·';
-  }
-
-  const plants = [];
-
-  const draw = () => {
-    terminal.clear();
-    terminal.log('┌' + '─'.repeat(width) + '┐');
-    garden.forEach(row => terminal.log('│' + row.join('') + '│'));
-    terminal.log('└' + '─'.repeat(width) + '┘');
-  };
-
-  const plant = (x) => {
-    plants.push({ x, y: ground - 1, age: 0, maxHeight: 3 + Math.floor(Math.random() * 5) });
-  };
-
-  const grow = () => {
-    plants.forEach(p => {
-      if (p.age === 0) {
-        garden[p.y][p.x] = flora.seed;
-      } else if (p.age === 1) {
-        garden[p.y][p.x] = flora.sprout;
-      } else if (p.age < p.maxHeight + 2) {
-        garden[p.y][p.x] = flora.stem;
-        p.y--;
-        garden[p.y][p.x] = flora.sprout;
-      } else if (p.age === p.maxHeight + 2) {
-        garden[p.y][p.x] = flora.leaves[Math.floor(Math.random() * flora.leaves.length)];
+  const picture = () => {
+    const grid = Array.from({ length: HEIGHT }, () => Array(WIDTH).fill(' '));
+    grid[SOIL].fill('·');
+    for (const plant of plants) {
+      if (plant.height === 0) {
+        grid[SOIL - 1][plant.x] = '.';
+        continue;
       }
-      p.age++;
-    });
+      const top = SOIL - plant.height;
+      for (let y = SOIL - 1; y > top; y--) grid[y][plant.x] = '|';
+      grid[top][plant.x] = plant.bloom || ',';
+    }
+    return [
+      `┌${'─'.repeat(WIDTH)}┐`,
+      ...grid.map(row => `│${row.join('')}│`),
+      `└${'─'.repeat(WIDTH)}┘`,
+    ];
   };
 
-  // Plant some seeds at random positions
-  const spots = generateSpots();
+  term.log();
+  const canvas = term.block();
+  canvas.set(picture());
+  await sleep(1200);
 
-  for (const spot of spots) {
-    plant(spot);
-    draw();
-    await sleep(300);
-  }
-
-  // Let them grow
-  for (let i = 0; i < 12; i++) {
-    grow();
-    draw();
+  for (let tick = 0; tick < TICKS; tick++) {
+    for (const plant of plants) {
+      if (plant.bloom) continue;
+      const shaded = shadedBy(plant);
+      if (shaded) plant.shaded++;
+      if (rng.chance(shaded ? 0.25 : 0.8)) plant.height++;
+      if (plant.height >= plant.reach) plant.bloom = rng.pick(blooms);
+    }
+    canvas.set(picture());
     await sleep(400);
   }
 
-  await sleep(500);
-  terminal.log();
-  terminal.log(pick(closings));
-  terminal.log();
+  const flowered = plants.filter(p => p.bloom).length;
+  const short = plants.filter(p => !p.bloom);
+  const tallest = Math.max(...plants.map(p => p.height));
+
+  await sleep(800);
+  term.log();
+  term.say(`${plural(plants.length, 'seed')}. ${flowered} flowered.`);
+  await sleep(1500);
+  if (short.length > 0) {
+    const inShade = short.filter(p => p.shaded > 0).length;
+    term.say(`${short.length} did not get there in time.`);
+    await sleep(1500);
+    if (inShade > 0) {
+      term.say(`${inShade} of those spent part of it in a taller neighbour's shade.`);
+      await sleep(1500);
+    }
+  }
+  term.say('I set the rule. I did not pick which ones.');
+
+  run.facts.garden = { seeds: plants.length, flowered, tallest };
+  run.held.set('the garden', plants);
 }

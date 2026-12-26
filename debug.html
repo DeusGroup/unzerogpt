@@ -26,6 +26,7 @@
       }
 
       #terminal { white-space: pre-wrap; }
+      #terminal > div { min-height: 1.2em; }
       select, button { font-family: inherit; }
       #status { opacity: 0.8; }
 
@@ -61,9 +62,16 @@
     </div>
 
     <script type="module">
-      import { Terminal, sleep } from "./js/terminal.js";
+      import { Terminal, createSleep } from "./js/terminal.js";
+      import { createRun } from "./js/orchestrator.js";
+      import { createPresence } from "./js/presence.js";
+      import { newSeed } from "./js/rng.js";
 
-      const terminal = new Terminal(document.querySelector("#terminal"));
+      // ?speed=10 shortens every pause; ?seed=abc repeats the same choices.
+      const query = new URLSearchParams(location.search);
+      const sleep = createSleep(null, Number(query.get("speed")) || 1);
+      const presence = createPresence();
+      const terminal = new Terminal(document.querySelector("#terminal"), { sleep });
       const selectEl = document.querySelector("#program");
       const runBtn = document.querySelector("#runBtn");
       const statusEl = document.querySelector("#status");
@@ -111,13 +119,20 @@
           const mod = await import(`./js/programs/${baseName}.js?ts=${Date.now()}`);
 
           if (typeof mod.run !== "function") {
-            terminal.log(`Error: ${baseName}.js does not export run(terminal, sleep).`);
+            terminal.log(`Error: ${baseName}.js does not export run(ctx).`);
             setStatus("error");
             return;
           }
 
           setStatus("running…");
-          await mod.run(terminal, sleep);
+          // A program run alone has no earlier programs to draw on, and is not
+          // counted in the stored run totals.
+          const ctx = createRun({
+            term: terminal, sleep, presence,
+            seed: query.get("seed") || newSeed(),
+            mode: "once", track: false,
+          });
+          await mod.run(ctx);
           setStatus("done");
         } catch (err) {
           terminal.log(String(err?.stack ?? err));
